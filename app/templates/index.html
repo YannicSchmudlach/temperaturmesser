@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Temperatur</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+</head>
+<body>
+<main>
+  <h1>Körpertemperatur</h1>
+
+  <form id="form" autocomplete="off">
+    <label>Datum <input type="date" id="day" required></label>
+    <label>Temperatur (°C) <input type="text" id="celsius" inputmode="decimal" enterkeyhint="done" placeholder="36,7" required></label>
+    <label class="check"><input type="checkbox" id="period"> Periode hat heute begonnen (Zyklustag 1)</label>
+    <button type="submit">Speichern</button>
+    <p id="msg" role="status"></p>
+  </form>
+
+  <section class="cards">
+    <div class="card"><span>Ø</span><b id="avg">–</b></div>
+    <div class="card"><span>Max</span><b id="max">–</b></div>
+    <div class="card"><span>Min</span><b id="min">–</b></div>
+  </section>
+
+  <p id="trend" class="trend">–</p>
+
+  <section class="cycle">
+    <p><b id="cycleday">Zyklustag –</b> <span id="cyclestatus" class="badge grey">–</span></p>
+    <p id="cyclelabel"></p>
+    <p id="nextperiod"></p>
+    <small>Nur zur Orientierung, kein Verhütungsmittel. Bitte jeden Morgen direkt nach dem Aufwachen, vor dem Aufstehen, zur gleichen Uhrzeit im Mund messen (ca. 3 Minuten, gleiches Thermometer). Die Temperaturmethode ist nur zusammen mit Zervixschleim-Beobachtung zuverlässig. Gestörte Werte (Krankheit, Alkohol, wenig Schlaf) können die Auswertung verfälschen.</small>
+  </section>
+
+  <button type="button" id="ymode" class="toggle" aria-pressed="false"></button>
+  <div class="chart"><canvas id="chart"></canvas></div>
+  <p class="legend"><span style="color:#8e44ad">◆</span> Periodenbeginn · <span style="color:#ff1f1f">●</span> wahrscheinlich unfruchtbar (Anstieg bestätigt)</p>
+
+  <h2>Letzte Einträge</h2>
+  <ul id="list"></ul>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

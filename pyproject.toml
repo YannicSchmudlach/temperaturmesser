@@ -1,0 +1,12 @@
+[project]
+name = "temperatur"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0",
+    "asgiref>=3.8",
+    "uvicorn>=0.30",
+    "psycopg[binary]>=3.2",
+    "requests>=2.32",
+    "tzdata",
+]
