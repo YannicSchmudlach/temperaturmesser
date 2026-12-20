@@ -2,6 +2,18 @@ const $ = (id) => document.getElementById(id);
 const fmt = (v) => (v == null ? "–" : v.toFixed(2).replace(".", ",") + " °C");
 const short = (iso) => iso.slice(8) + "." + iso.slice(5, 7) + ".";
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const MUCUS = [["", "– nicht beobachtet"], ["t", "trocken"], ["o", "nichts gefühlt/gesehen"], ["f", "feucht"], ["s", "cremig/dicklich (S)"], ["sp", "glasig/spinnbar wie Eiweiß (S+)"]];
+const BLEEDING = [["", "keine"], ["spot", "Schmierblutung"], ["light", "leicht"], ["medium", "mittel"], ["heavy", "stark"]];
+const MUCUS_SHORT = { t: "trocken", o: "nichts", f: "feucht", s: "S", sp: "S+" };
+const BLEEDING_SHORT = { spot: "Schmier", light: "leicht", medium: "mittel", heavy: "stark" };
+for (const [id, opts] of [["mucus", MUCUS], ["bleeding", BLEEDING]]) {
+  $(id).replaceChildren(...opts.map(([v, l]) => new Option(l, v)));
+}
+// Kurzmarker für Liste und Tooltip
+const marks = (d) => [d.period_start && "Periode", d.bleeding && "🩸 " + (BLEEDING_SHORT[d.bleeding] ?? d.bleeding), d.mucus && (MUCUS_SHORT[d.mucus] ?? d.mucus), d.sex && "♥"].filter(Boolean);
+let filledTemp = "";
+let dirty = false; // Formular wurde bearbeitet
+let autoTicked = false; // Periode wurde automatisch durch die Blutung angehakt
 let chart, loaded = [], last;
 let zoom = localStorage.getItem("yZoom") === "1";
 let msgTimer;
@@ -25,7 +37,6 @@ async function load() {
   const { data, stats, trend, today, cycle, next_period } = await r.json();
   loaded = data;
   last = { data, stats, today, cycle, next: next_period };
-  syncPeriod();
   const from = new Date(new Date(today + "T00:00:00Z") - 29 * 864e5).toISOString().slice(0, 10); // Chart-Fenster
 
   $("avg").textContent = fmt(stats && stats.avg);
@@ -42,13 +53,13 @@ async function load() {
   $("cyclestatus").className = "badge " + ({ "wahrscheinlich unfruchtbar": "green", "möglicherweise fruchtbar": "orange" }[cycle.status] || "grey");
   $("cyclelabel").textContent = cycle.label;
   $("nextperiod").textContent = next_period
-    ? `Nächste Periode ${next_period.date > today ? "ca." : (new Date(today) - new Date(next_period.date)) / 864e5 < 3 ? "erwartet ca." : "überfällig seit"} ${short(next_period.date)} (Ø ${String(next_period.avg_length).replace(".", ",")} Tage)`
+    ? `Nächste Periode ${next_period.date > today ? "ca." : (new Date(today) - new Date(next_period.date)) / 864e5 < 3 ? "erwartet ca." : "überfällig seit"} ${short(next_period.date)} (${next_period.source === "nach Temperaturanstieg" ? "nach Temperaturanstieg" : "Ø " + String(next_period.avg_length).replace(".", ",") + " Tage"})`
     : "Nächste Periode: zu wenig Daten (mind. 2 Periodenbeginne)";
 
   $("list").replaceChildren(
     ...data.filter((d) => d.day >= from).reverse().slice(0, 7).map((d) => {
       const li = document.createElement("li");
-      li.textContent = `${short(d.day)}  ·  ${fmt(d.celsius)}${d.period_start ? "  ·  Periode" : ""}`;
+      li.textContent = `${short(d.day)}  ·  ${fmt(d.celsius)}${marks(d).map((m) => "  ·  " + m).join("")}`;
       const b = document.createElement("button");
       b.textContent = "Löschen";
       b.onclick = async () => {
@@ -57,6 +68,7 @@ async function load() {
           const res = await fetch("/api/temperatures/" + d.day, { method: "DELETE" });
           if (!res.ok) throw new Error();
           await load();
+          fillForm();
         } catch {
           msg("Löschen fehlgeschlagen.", true);
         }
@@ -122,7 +134,7 @@ function drawChart() {
         plugins: {
           legend: { display: false },
           tooltip: {
-            callbacks: { title: (i) => (i[0] ? short(days[i[0].dataIndex]) + days[i[0].dataIndex].slice(0, 4) : ""), label: (i) => (i.datasetIndex ? "Ø " : "") + fmt(i.parsed.y) },
+            callbacks: { title: (i) => (i[0] ? short(days[i[0].dataIndex]) + days[i[0].dataIndex].slice(0, 4) : ""), label: (i) => (i.datasetIndex ? "Ø " : "") + fmt(i.parsed.y), afterLabel: (i) => (i.datasetIndex || !byDay[days[i.dataIndex]] ? "" : marks(byDay[days[i.dataIndex]])) },
           },
         },
         scales: { x: { ticks: { maxTicksLimit: 8, autoSkip: true } }, y: { ...(zoom && stats ? { min: Math.floor(stats.min * 10 - 1) / 10, max: Math.ceil(stats.max * 10 + 1) / 10 } : { suggestedMin: 35.5, suggestedMax: 37.5 }), ticks: { stepSize: zoom && stats ? 0.1 : 0.2, callback: (v) => v.toFixed(1).replace(".", ",") } } },
@@ -133,10 +145,36 @@ function drawChart() {
   }
 }
 
-function syncPeriod() {
-  $("period").checked = !!loaded.find((d) => d.day === $("day").value)?.period_start;
+function fillForm() {
+  const d = loaded.find((x) => x.day === $("day").value);
+  const temp = d ? String(d.celsius).replace(".", ",") : "";
+  if (d || $("celsius").value === filledTemp) $("celsius").value = temp; // eigene Eingabe nicht überschreiben
+  filledTemp = temp;
+  $("period").checked = !!d?.period_start;
+  $("mucus").value = d?.mucus ?? "";
+  $("bleeding").value = d?.bleeding ?? "";
+  $("sex").checked = !!d?.sex;
+  dirty = false;
+  autoTicked = false;
 }
-$("day").onchange = syncPeriod;
+$("form").addEventListener("input", () => (dirty = true));
+$("period").onchange = () => (autoTicked = false);
+$("day").onchange = fillForm;
+
+// Blutung (nicht Schmierblutung) ohne Periodenbeginn in den 15 Tagen davor: Periodenbeginn vorschlagen
+$("bleeding").onchange = () => {
+  if (!["light", "medium", "heavy"].includes($("bleeding").value)) {
+    if (autoTicked) $("period").checked = false; // nur automatisch gesetzte Häkchen zurücknehmen
+    autoTicked = false;
+    return;
+  }
+  const day = new Date($("day").value);
+  const recent = loaded.some((d) => d.period_start && d.day <= $("day").value && (day - new Date(d.day)) / 864e5 <= 15);
+  if (!recent && !$("period").checked) {
+    $("period").checked = true;
+    autoTicked = true;
+  }
+};
 
 function setToggleLabel() {
   // ohne Messwerte gibt es nichts zu zoomen, die Achse bleibt beim festen Bereich
@@ -155,22 +193,24 @@ $("form").onsubmit = async (e) => {
   e.preventDefault();
   const day = $("day").value;
   const old = loaded.find((d) => d.day === day);
-  if (old && !confirm(`Für ${short(day)} ist schon ${fmt(old.celsius)} gespeichert – überschreiben?`)) return;
+  const temp = Number($("celsius").value.trim().replace(",", "."));
+  if (old && old.celsius !== temp && !confirm(`Für ${short(day)} ist schon ${fmt(old.celsius)} gespeichert – überschreiben?`)) return;
   const btn = e.submitter || document.querySelector("button[type=submit]");
   btn.disabled = true;
   try {
     const res = await fetch("/api/temperatures", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ day, celsius: $("celsius").value.trim().replace(",", "."), period_start: $("period").checked }),
+      body: JSON.stringify({ day, celsius: $("celsius").value.trim().replace(",", "."), period_start: $("period").checked, mucus: $("mucus").value, bleeding: $("bleeding").value, sex: $("sex").checked }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       return msg(body.error || "Speichern fehlgeschlagen.", true);
     }
-    $("celsius").value = "";
     msg("Gespeichert.");
+    dirty = false;
     await load();
+    fillForm();
   } catch {
     msg("Server nicht erreichbar. Bitte erneut versuchen.", true);
   } finally {
@@ -178,14 +218,13 @@ $("form").onsubmit = async (e) => {
   }
 };
 
-const refresh = () => load().catch(() => msg("Daten konnten nicht geladen werden.", true));
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    resetDate();
-    refresh();
-  }
-});
-window.addEventListener("pageshow", () => {
-  resetDate();
-  refresh();
-});
+const refresh = (force) =>
+  load().then(() => (force || !dirty) && fillForm()).catch(() => msg("Daten konnten nicht geladen werden.", true));
+// Datum nur bei einem neuen Tag zurücksetzen, damit eine angefangene Eingabe beim App-Wechsel nicht verloren geht
+function onShow() {
+  const newDay = $("day").max !== localToday();
+  if (newDay) resetDate();
+  refresh(newDay);
+}
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && onShow());
+window.addEventListener("pageshow", onShow);

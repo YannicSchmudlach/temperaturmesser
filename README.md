@@ -30,6 +30,8 @@ docker compose exec web python -m tests.test_cycle
 
 Beim ersten Tag der Periode die Checkbox "Periode hat heute begonnen" setzen. Die App wertet die Temperaturmethode (3-über-6-Regel) im aktuellen Zyklus aus: Steigen drei Messwerte in Folge über das Maximum der 6 Vortage (der dritte um mindestens 0,2 °C, sonst reicht ein vierter höherer Wert), gilt der Tag als "wahrscheinlich unfruchtbar". Nur zur Orientierung, kein Verhütungsmittel.
 
+Zusätzliche Tagesangaben (optional): Zervixschleim (trocken, nichts, feucht, cremig = S, spinnbar = S+), Blutung (Schmier, leicht, mittel, stark) und Geschlechtsverkehr. Sobald im aktuellen Zyklus Schleim eingetragen ist, gilt die Sensiplan-Doppelprüfung: "wahrscheinlich unfruchtbar" erst, wenn der Temperaturanstieg bestätigt ist UND mehr als 3 Tage seit dem Schleim-Höhepunkt (letzter Tag der besten Qualität, mindestens feucht) vergangen sind. Fruchtbarer Schleim zeigt "fruchtbar", auch bei wenigen Temperaturwerten. Die nächste Periode wird nach bestätigtem Temperaturanstieg als erster höherer Wert + 14 Tage vorhergesagt, sonst aus der durchschnittlichen Zykluslänge.
+
 ## Backup
 
 ```sh

@@ -10,7 +10,7 @@ h2 { font-size:1.1rem; margin:1.5rem 0 .5rem; }
 form, .card, .chart, li { background:var(--card); border:1px solid var(--border); border-radius:14px; }
 form { padding:14px; display:grid; gap:10px; }
 label { display:grid; gap:4px; font-size:.85rem; color:var(--muted); }
-input { font:inherit; font-size:1.2rem; padding:12px; min-height:52px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--fg); width:100%; }
+input, select { font:inherit; font-size:1.2rem; padding:12px; min-height:52px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--fg); width:100%; }
 button { font:inherit; font-size:1.2rem; font-weight:600; min-height:56px; border:0; border-radius:12px; background:var(--accent); color:#fff; cursor:pointer; }
 #msg { margin:0; min-height:1.2em; font-size:.9rem; }
 #msg.err { color:#d33; }
@@ -32,4 +32,4 @@ label.check input { width:28px; min-height:0; height:28px; flex:none; }
 .badge.green { background:#2e9d5b; } .badge.orange { background:#e08a1e; } .badge.grey { background:#888; }
 .legend { font-size:.85rem; color:var(--muted); margin:6px 0 0; }
 .toggle { min-height:44px; padding:0 14px; font-size:1rem; margin-bottom:8px; background:transparent; color:var(--fg); border:1px solid var(--border); }
-@media (min-width:600px) { form { grid-template-columns:1fr 1fr auto; align-items:end; } label.check { grid-column:1/-1; } #msg { grid-column:1/-1; } button[type=submit] { grid-column:1/-1; } }
+@media (min-width:600px) { form { grid-template-columns:1fr 1fr; align-items:end; } label.check { grid-column:1/-1; } #msg { grid-column:1/-1; } button[type=submit] { grid-column:1/-1; } }

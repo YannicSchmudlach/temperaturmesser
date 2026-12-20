@@ -19,6 +19,8 @@ for d, v in zip(days, ["36,40", 36.5, 36.6, 36.7]):  # Komma wird akzeptiert
     r = requests.post(API, json={"day": d, "celsius": v, "period_start": d == days[0]})
     assert r.status_code == 200, r.text
 
+r = requests.post(API, json={"day": days[1], "celsius": 36.5, "mucus": "o", "bleeding": "light", "sex": True})
+assert r.status_code == 200 and r.json()["mucus"] == "o", r.text
 r = requests.post(API, json={"day": days[-1], "celsius": 36.9})  # Upsert
 assert r.status_code == 200
 
@@ -26,6 +28,9 @@ for bad in [
     {"day": days[0], "celsius": 50},
     {"day": days[0], "celsius": "abc"},
     {"day": days[0], "celsius": 36.5, "period_start": "yes"},
+    {"day": days[0], "celsius": 36.5, "mucus": "x"},
+    {"day": days[0], "celsius": 36.5, "bleeding": "x"},
+    {"day": days[0], "celsius": 36.5, "sex": "yes"},
     {"day": "kaputt", "celsius": 36.5},
     {"day": (today + timedelta(days=2)).isoformat(), "celsius": 36.5},
 ]:
@@ -37,6 +42,8 @@ assert [d["day"] for d in j["data"]] == days
 assert j["data"][-1]["celsius"] == 36.9
 assert j["stats"]["max"] == 36.9 and j["stats"]["min"] == 36.4
 assert [d["period_start"] for d in j["data"]] == [True, False, False, False]
+assert (j["data"][1]["mucus"], j["data"][1]["bleeding"], j["data"][1]["sex"]) == ("o", "light", True)
+assert j["data"][0]["mucus"] is None and j["data"][0]["sex"] is False
 assert j["cycle"]["cycle_day"] == 4 and j["cycle"]["status"] == "zu wenig Daten"
 assert j["next_period"] is None and j["cycle"]["high_days"] == []
 assert j["trend"]["label"] == "steigend" and j["trend"]["prediction"] is not None

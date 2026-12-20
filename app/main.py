@@ -14,6 +14,10 @@ app = Flask(__name__)
 TZ = ZoneInfo(os.environ.get("TZ", "Europe/Berlin"))
 
 
+MUCUS = {"t", "o", "f", "s", "sp"}
+BLEEDING = {"spot", "light", "medium", "heavy"}
+
+
 def db():
     return psycopg.connect(
         host=os.environ.get("POSTGRES_HOST", "db"),
@@ -33,6 +37,8 @@ def init_db():
                     "day DATE PRIMARY KEY, celsius NUMERIC(4,2) NOT NULL)"
                 )
                 c.execute("ALTER TABLE temperatures ADD COLUMN IF NOT EXISTS period_start BOOLEAN NOT NULL DEFAULT false")
+                for col in ("mucus TEXT", "bleeding TEXT", "sex BOOLEAN NOT NULL DEFAULT false"):
+                    c.execute(f"ALTER TABLE temperatures ADD COLUMN IF NOT EXISTS {col}")
             return
         except psycopg.OperationalError:
             if attempt == 14:
@@ -63,26 +69,30 @@ def list_temperatures():
     t = today()
     with db() as c:
         rows = c.execute(
-            "SELECT day, celsius, period_start FROM temperatures WHERE day > %s AND day <= %s ORDER BY day",
+            "SELECT day, celsius, period_start, mucus, bleeding, sex FROM temperatures WHERE day > %s AND day <= %s ORDER BY day",
             (t - timedelta(days=60), t),  # Zyklus braucht mehr als das 30-Tage-Fenster
         ).fetchall()
         starts = [r[0] for r in c.execute(
             "SELECT day FROM temperatures WHERE period_start AND day > %s AND day <= %s ORDER BY day",
             (t - timedelta(days=365), t),
         ).fetchall()]
-    all_rows = [(d, float(v), p) for d, v, p in rows]
+    all_rows = [(d, float(v), p, mu, bl, sx) for d, v, p, mu, bl, sx in rows]
     window = [r for r in all_rows if r[0] > t - timedelta(days=30)]
-    pts = [(d, v) for d, v, _ in window]
+    pts = [(r[0], r[1]) for r in window]
     vals = [v for _, v in pts]
     stats = (
         {"avg": round(sum(vals) / len(vals), 2), "max": max(vals), "min": min(vals)}
         if vals
         else None
     )
+    cyc = cycle([r[:4] for r in all_rows], t)
+    # veralteter Anstieg ("Neuen Periodenbeginn eintragen?") taugt nicht für die Vorhersage
+    high = date.fromisoformat(cyc["high_days"][0]) if cyc["high_days"] and cyc["status"] != "zu wenig Daten" else None
     return jsonify(
-        data=[{"day": d.isoformat(), "celsius": v, "period_start": p} for d, v, p in all_rows],  # 60 Tage (Vorbelegung, Zyklus)
-        cycle=cycle(all_rows, t),
-        next_period=next_period(starts, t),
+        data=[{"day": d.isoformat(), "celsius": v, "period_start": p, "mucus": mu, "bleeding": bl, "sex": sx}
+              for d, v, p, mu, bl, sx in all_rows],  # 60 Tage (Vorbelegung, Zyklus)
+        cycle=cyc,
+        next_period=next_period(starts, t, high),
         stats=stats,
         trend=trend(pts, t + timedelta(days=1)),
         today=t.isoformat(),
@@ -105,6 +115,15 @@ def save_temperature():
     period_start = body.get("period_start", False)
     if not isinstance(period_start, bool):
         return bad("Ungültiger Wert für Periodenbeginn.")
+    mucus = body.get("mucus") or None
+    if mucus is not None and not (isinstance(mucus, str) and mucus in MUCUS):
+        return bad("Ungültiger Wert für Zervixschleim.")
+    bleeding = body.get("bleeding") or None
+    if bleeding is not None and not (isinstance(bleeding, str) and bleeding in BLEEDING):
+        return bad("Ungültiger Wert für Blutung.")
+    sex = body.get("sex", False)
+    if not isinstance(sex, bool):
+        return bad("Ungültiger Wert für Geschlechtsverkehr.")
     try:
         celsius = round(float(str(body.get("celsius")).replace(",", ".")), 2)
     except ValueError:
@@ -113,11 +132,12 @@ def save_temperature():
         return bad("Die Temperatur muss zwischen 34,0 und 43,0 °C liegen.")
     with db() as c:
         c.execute(
-            "INSERT INTO temperatures (day, celsius, period_start) VALUES (%s, %s, %s) "
-            "ON CONFLICT (day) DO UPDATE SET celsius = EXCLUDED.celsius, period_start = EXCLUDED.period_start",
-            (day, celsius, period_start),
+            "INSERT INTO temperatures (day, celsius, period_start, mucus, bleeding, sex) VALUES (%s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (day) DO UPDATE SET celsius = EXCLUDED.celsius, period_start = EXCLUDED.period_start, "
+            "mucus = EXCLUDED.mucus, bleeding = EXCLUDED.bleeding, sex = EXCLUDED.sex",
+            (day, celsius, period_start, mucus, bleeding, sex),
         )
-    return jsonify(day=day.isoformat(), celsius=celsius, period_start=period_start)
+    return jsonify(day=day.isoformat(), celsius=celsius, period_start=period_start, mucus=mucus, bleeding=bleeding, sex=sex)
 
 
 @app.delete("/api/temperatures/<day>")

@@ -15,6 +15,9 @@
   <form id="form" autocomplete="off">
     <label>Datum <input type="date" id="day" required></label>
     <label>Temperatur (°C) <input type="text" id="celsius" inputmode="decimal" enterkeyhint="done" placeholder="36,7" required></label>
+    <label>Zervixschleim <select id="mucus"></select></label>
+    <label>Blutung <select id="bleeding"></select></label>
+    <label class="check"><input type="checkbox" id="sex"> Geschlechtsverkehr</label>
     <label class="check"><input type="checkbox" id="period"> Periode hat heute begonnen (Zyklustag 1)</label>
     <button type="submit">Speichern</button>
     <p id="msg" role="status"></p>
