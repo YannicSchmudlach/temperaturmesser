@@ -59,7 +59,7 @@ async function load() {
   $("list").replaceChildren(
     ...data.filter((d) => d.day >= from).reverse().slice(0, 7).map((d) => {
       const li = document.createElement("li");
-      li.textContent = `${short(d.day)}  ·  ${fmt(d.celsius)}${marks(d).map((m) => "  ·  " + m).join("")}`;
+      li.textContent = `${short(d.day)}  ·  ${d.celsius == null ? "keine Messung" : fmt(d.celsius)}${marks(d).map((m) => "  ·  " + m).join("")}`;
       const b = document.createElement("button");
       b.textContent = "Löschen";
       b.onclick = async () => {
@@ -105,7 +105,8 @@ function drawChart() {
       { data: values, borderColor: "#e0457b", backgroundColor: grad, fill: true, tension: 0, spanGaps: true, pointRadius: periods.map((p, k) => (p ? 7 : highs[k] ? 6 : 3)), pointBorderColor: highs.map((h) => (h ? "#fff" : "#e0457b")), pointBorderWidth: highs.map((h) => (h ? 2 : 1)), pointStyle: periods.map((p) => (p ? "rectRot" : "circle")), pointBackgroundColor: periods.map((p, k) => (p ? "#8e44ad" : highs[k] ? "#ff1f1f" : "#e0457b")) },
     ];
     if (stats) {
-      datasets.push({ data: days.map((d) => (d <= today ? stats.avg : null)), borderColor: "#999", borderDash: [6, 6], pointRadius: 0, borderWidth: 1 });
+      // Periodenbeginn ohne Messung: Raute auf der Durchschnittslinie
+      datasets.push({ data: days.map((d) => (d <= today ? stats.avg : null)), borderColor: "#999", borderDash: [6, 6], pointRadius: periods.map((p, k) => (p && values[k] == null ? 7 : 0)), pointStyle: "rectRot", pointBackgroundColor: "#8e44ad", borderWidth: 1 });
     }
     chart?.destroy();
     chart = new Chart(ctx, {
@@ -134,7 +135,7 @@ function drawChart() {
         plugins: {
           legend: { display: false },
           tooltip: {
-            callbacks: { title: (i) => (i[0] ? short(days[i[0].dataIndex]) + days[i[0].dataIndex].slice(0, 4) : ""), label: (i) => (i.datasetIndex ? "Ø " : "") + fmt(i.parsed.y), afterLabel: (i) => (i.datasetIndex || !byDay[days[i.dataIndex]] ? "" : marks(byDay[days[i.dataIndex]])) },
+            callbacks: { title: (i) => (i[0] ? short(days[i[0].dataIndex]) + days[i[0].dataIndex].slice(0, 4) : ""), label: (i) => (i.datasetIndex ? "Ø " : "") + fmt(i.parsed.y), afterBody: (i) => (i[0] && byDay[days[i[0].dataIndex]] ? marks(byDay[days[i[0].dataIndex]]) : []) },
           },
         },
         scales: { x: { ticks: { maxTicksLimit: 8, autoSkip: true } }, y: { ...(zoom && stats ? { min: Math.floor(stats.min * 10 - 1) / 10, max: Math.ceil(stats.max * 10 + 1) / 10 } : { suggestedMin: 35.5, suggestedMax: 37.5 }), ticks: { stepSize: zoom && stats ? 0.1 : 0.2, callback: (v) => v.toFixed(1).replace(".", ",") } } },
@@ -147,7 +148,7 @@ function drawChart() {
 
 function fillForm() {
   const d = loaded.find((x) => x.day === $("day").value);
-  const temp = d ? String(d.celsius).replace(".", ",") : "";
+  const temp = String(d?.celsius ?? "").replace(".", ",");
   if (d || $("celsius").value === filledTemp) $("celsius").value = temp; // eigene Eingabe nicht überschreiben
   filledTemp = temp;
   $("period").checked = !!d?.period_start;
@@ -193,15 +194,15 @@ $("form").onsubmit = async (e) => {
   e.preventDefault();
   const day = $("day").value;
   const old = loaded.find((d) => d.day === day);
-  const temp = Number($("celsius").value.trim().replace(",", "."));
-  if (old && old.celsius !== temp && !confirm(`Für ${short(day)} ist schon ${fmt(old.celsius)} gespeichert – überschreiben?`)) return;
+  const celsius = $("celsius").value.trim().replace(",", ".") || null; // null = nicht gemessen
+  if (old && old.celsius != null && (celsius === null || old.celsius !== Number(celsius)) && !confirm(`Für ${short(day)} ist schon ${fmt(old.celsius)} gespeichert – ${celsius === null ? "Messwert entfernen" : "überschreiben"}?`)) return;
   const btn = e.submitter || document.querySelector("button[type=submit]");
   btn.disabled = true;
   try {
     const res = await fetch("/api/temperatures", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ day, celsius: $("celsius").value.trim().replace(",", "."), period_start: $("period").checked, mucus: $("mucus").value, bleeding: $("bleeding").value, sex: $("sex").checked }),
+      body: JSON.stringify({ day, celsius, period_start: $("period").checked, mucus: $("mucus").value, bleeding: $("bleeding").value, sex: $("sex").checked }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
