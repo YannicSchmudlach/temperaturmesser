@@ -25,6 +25,8 @@ r = requests.post(API, json={"day": days[-1], "celsius": 36.9})  # Upsert
 assert r.status_code == 200
 
 for bad in [
+    {"day": days[0]},  # ganz ohne Angaben
+    {"day": days[0], "celsius": "", "mucus": "", "bleeding": "", "sex": False},
     {"day": days[0], "celsius": 50},
     {"day": days[0], "celsius": "abc"},
     {"day": days[0], "celsius": 36.5, "period_start": "yes"},
@@ -47,6 +49,12 @@ assert j["data"][0]["mucus"] is None and j["data"][0]["sex"] is False
 assert j["cycle"]["cycle_day"] == 4 and j["cycle"]["status"] == "zu wenig Daten"
 assert j["next_period"] is None and j["cycle"]["high_days"] == []
 assert j["trend"]["label"] == "steigend" and j["trend"]["prediction"] is not None
+
+r = requests.post(API, json={"day": days[-1], "celsius": "", "mucus": "t", "sex": True})  # Messung vergessen
+assert r.status_code == 200 and r.json()["celsius"] is None, r.text
+j = requests.get(API).json()
+assert j["data"][-1]["celsius"] is None and j["data"][-1]["mucus"] == "t"
+assert j["stats"]["max"] == 36.6
 
 assert requests.delete(f"{API}/{days[0]}").status_code == 204
 j = requests.get(API).json()

@@ -15,14 +15,14 @@ def merge_starts(starts):
 
 
 def cycle(rows, today):
-    """rows: [(date, celsius, period_start, mucus)] aufsteigend. 3-über-6-Regel im aktuellen Zyklus,
+    """rows: [(date, celsius oder None, period_start, mucus)] aufsteigend. 3-über-6-Regel im aktuellen Zyklus,
     mit Schleim-Gegenprobe (Sensiplan), sobald im Zyklus Schleim eingetragen ist."""
     starts = [d for d in merge_starts([d for d, _, p, _ in rows if p]) if d <= today and (today - d).days <= 45]
     if not starts:
         return {"status": "zu wenig Daten", "label": "Bitte Periodenbeginn eintragen", "cycle_day": None, "shift_day": None, "high_days": [], "peak_day": None}
     start = max(starts)
     cyc = [r for r in rows if start <= r[0] <= today]
-    vals = [(d, c) for d, c, _, _ in cyc]
+    vals = [(d, c) for d, c, _, _ in cyc if c is not None]  # Tag ohne Messung = Lücke
     mucus = [(d, RANK[m]) for d, _, _, m in cyc if m in RANK]  # unbekannte Werte werden übersprungen
     # Höhepunkt = letzter Tag mit fruchtbarem Schleim (Rang >= 2); strenger als Sensiplan (bester Tag), mit Absicht:
     # ein früher Ausreißer soll die Gegenprobe nicht aushebeln.

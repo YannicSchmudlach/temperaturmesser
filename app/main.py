@@ -34,8 +34,9 @@ def init_db():
             with db() as c:
                 c.execute(
                     "CREATE TABLE IF NOT EXISTS temperatures ("
-                    "day DATE PRIMARY KEY, celsius NUMERIC(4,2) NOT NULL)"
+                    "day DATE PRIMARY KEY, celsius NUMERIC(4,2))"
                 )
+                c.execute("ALTER TABLE temperatures ALTER COLUMN celsius DROP NOT NULL")  # Tage ohne Messung
                 c.execute("ALTER TABLE temperatures ADD COLUMN IF NOT EXISTS period_start BOOLEAN NOT NULL DEFAULT false")
                 for col in ("mucus TEXT", "bleeding TEXT", "sex BOOLEAN NOT NULL DEFAULT false"):
                     c.execute(f"ALTER TABLE temperatures ADD COLUMN IF NOT EXISTS {col}")
@@ -76,9 +77,9 @@ def list_temperatures():
             "SELECT day FROM temperatures WHERE period_start AND day > %s AND day <= %s ORDER BY day",
             (t - timedelta(days=365), t),
         ).fetchall()]
-    all_rows = [(d, float(v), p, mu, bl, sx) for d, v, p, mu, bl, sx in rows]
+    all_rows = [(d, None if v is None else float(v), p, mu, bl, sx) for d, v, p, mu, bl, sx in rows]
     window = [r for r in all_rows if r[0] > t - timedelta(days=30)]
-    pts = [(r[0], r[1]) for r in window]
+    pts = [(r[0], r[1]) for r in window if r[1] is not None]
     vals = [v for _, v in pts]
     stats = (
         {"avg": round(sum(vals) / len(vals), 2), "max": max(vals), "min": min(vals)}
@@ -124,12 +125,18 @@ def save_temperature():
     sex = body.get("sex", False)
     if not isinstance(sex, bool):
         return bad("Ungültiger Wert für Geschlechtsverkehr.")
-    try:
-        celsius = round(float(str(body.get("celsius")).replace(",", ".")), 2)
-    except ValueError:
-        return bad("Ungültige Temperatur.")
-    if not 34.0 <= celsius <= 43.0:
-        return bad("Die Temperatur muss zwischen 34,0 und 43,0 °C liegen.")
+    celsius = body.get("celsius")
+    if celsius is None or celsius == "":  # Messung vergessen
+        celsius = None
+        if not (period_start or mucus or bleeding or sex):
+            return bad("Bitte die Temperatur oder mindestens eine andere Angabe eintragen.")
+    else:
+        try:
+            celsius = round(float(str(celsius).replace(",", ".")), 2)
+        except ValueError:
+            return bad("Ungültige Temperatur.")
+        if not 34.0 <= celsius <= 43.0:
+            return bad("Die Temperatur muss zwischen 34,0 und 43,0 °C liegen.")
     with db() as c:
         c.execute(
             "INSERT INTO temperatures (day, celsius, period_start, mucus, bleeding, sex) VALUES (%s, %s, %s, %s, %s, %s) "

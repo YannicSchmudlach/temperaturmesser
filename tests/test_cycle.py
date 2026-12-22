@@ -46,6 +46,15 @@ def test_cycle():
     gap = R(LOW + [36.6, 36.7]) + [(t(10), 36.8, False, None)]  # Tag 9 fehlt
     assert cycle(gap, t(12))["shift_day"] is None
 
+    def ohne(rows, *tage):  # Messung vergessen, übrige Angaben bleiben
+        return [(d, None if (d - d0).days + 1 in tage else c, p, m) for d, c, p, m in rows]
+
+    assert cycle(ohne(R([36.4] * 3), 1), t(3))["cycle_day"] == 3  # Periodenbeginn zählt auch ohne Messung
+    assert status(ohne(R(LOW), 3), 6) == "zu wenig Daten"  # nur 5 Messwerte
+    assert cycle(ohne(R(LOW + [36.6, 36.7, 36.8]), 8), t(10))["shift_day"] is None  # Lücke im Anstieg
+    r = cycle(ohne(M(R([36.4] * 3), {3: "f"}), 1, 2, 3), t(3))
+    assert r["label"] == "fruchtbar (Zervixschleim)"  # Schleim ganz ohne Messung
+
     shifted = R(LOW + [36.6, 36.7, 36.8])  # bestätigt am 09.12.
     assert status(shifted, 27) == "wahrscheinlich unfruchtbar"
     r = cycle(shifted, t(28))
@@ -68,6 +77,7 @@ def test_cycle():
     assert r["status"] == "möglicherweise fruchtbar" and "warte auf Schleim-Höhepunkt" in r["label"]
     assert status(M(base, full), 12) == "möglicherweise fruchtbar"  # Höhepunkt + 3 noch nicht überschritten
     assert status(M(base, full), 13) == "wahrscheinlich unfruchtbar"  # beides bestätigt
+    assert status(ohne(M(base, full), 11, 12), 13) == "wahrscheinlich unfruchtbar"  # Schleim ohne Messung zählt für die Gegenprobe
     r = cycle(M(base, mu), t(13))  # Beobachtungen an Tag 10-12 fehlen
     assert r["status"] == "möglicherweise fruchtbar" and r["label"] == "Schleim an den 3 Tagen nach dem Höhepunkt eintragen"
     assert status(M(base, {**full, 11: None}), 13) == "möglicherweise fruchtbar"  # eine Lücke genügt
