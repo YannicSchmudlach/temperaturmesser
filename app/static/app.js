@@ -11,6 +11,7 @@ for (const [id, opts] of [["mucus", MUCUS], ["bleeding", BLEEDING]]) {
 }
 // Kurzmarker für Liste und Tooltip
 const marks = (d) => [d.period_start && "Periode", d.bleeding && "🩸 " + (BLEEDING_SHORT[d.bleeding] ?? d.bleeding), d.mucus && (MUCUS_SHORT[d.mucus] ?? d.mucus), d.sex && "♥"].filter(Boolean);
+const describe = (d) => [d.celsius == null ? "keine Messung" : fmt(d.celsius), ...marks(d)].join("  ·  ");
 let filledTemp = "";
 let dirty = false; // Formular wurde bearbeitet
 let autoTicked = false; // Periode wurde automatisch durch die Blutung angehakt
@@ -39,6 +40,9 @@ async function load() {
   last = { data, stats, today, cycle, next: next_period };
   const from = new Date(new Date(today + "T00:00:00Z") - 29 * 864e5).toISOString().slice(0, 10); // Chart-Fenster
 
+  const now = data.find((d) => d.day === today);
+  $("todayentry").textContent = now ? "✓ Heute eingetragen: " + describe(now) : "Heute noch nichts eingetragen";
+
   $("avg").textContent = fmt(stats && stats.avg);
   $("max").textContent = fmt(stats && stats.max);
   $("min").textContent = fmt(stats && stats.min);
@@ -59,7 +63,7 @@ async function load() {
   $("list").replaceChildren(
     ...data.filter((d) => d.day >= from).reverse().slice(0, 7).map((d) => {
       const li = document.createElement("li");
-      li.textContent = `${short(d.day)}  ·  ${d.celsius == null ? "keine Messung" : fmt(d.celsius)}${marks(d).map((m) => "  ·  " + m).join("")}`;
+      li.textContent = `${short(d.day)}  ·  ${describe(d)}`;
       const b = document.createElement("button");
       b.textContent = "Löschen";
       b.onclick = async () => {
@@ -151,6 +155,7 @@ function fillForm() {
   const temp = String(d?.celsius ?? "").replace(".", ",");
   if (d || $("celsius").value === filledTemp) $("celsius").value = temp; // eigene Eingabe nicht überschreiben
   filledTemp = temp;
+  $("save").textContent = d ? "Änderung speichern" : "Speichern";
   $("period").checked = !!d?.period_start;
   $("mucus").value = d?.mucus ?? "";
   $("bleeding").value = d?.bleeding ?? "";
